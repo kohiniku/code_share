@@ -1,0 +1,52 @@
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: clickhouse
+    restart: unless-stopped
+
+    # ローカル開発なら開けてOK（不要なら8123だけ、または両方消して内部通信のみにしてもOK）
+    ports:
+      - "8123:8123"  # HTTP interface
+      - "9000:9000"  # Native client
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
+    environment:
+      # 起動時にDB/ユーザーを作る（defaultユーザーのまま無認証で使うより安全寄り）
+      CLICKHOUSE_DB: "demo"
+      CLICKHOUSE_USER: "chui"
+      CLICKHOUSE_PASSWORD: "chui_password"
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - clickhouse_logs:/var/log/clickhouse-server
+
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user \"$CLICKHOUSE_USER\" --password \"$CLICKHOUSE_PASSWORD\" --query \"SELECT 1\" >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  ch-ui:
+    image: ghcr.io/caioricciuti/ch-ui:latest
+    container_name: ch-ui
+    restart: unless-stopped
+    ports:
+      - "5521:5521"
+    environment:
+      VITE_CLICKHOUSE_URL: "http://clickhouse:8123"
+      VITE_CLICKHOUSE_USER: "chui"
+      VITE_CLICKHOUSE_PASS: "chui_password"
+      # 任意（システムテーブル等の高度機能をUIに出したい場合）
+      VITE_CLICKHOUSE_USE_ADVANCED: "true"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+volumes:
+  clickhouse_data:
+  clickhouse_logs:
